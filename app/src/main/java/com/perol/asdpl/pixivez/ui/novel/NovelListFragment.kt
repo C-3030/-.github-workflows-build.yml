@@ -60,8 +60,16 @@ class NovelListFragment : BaseVBFragment<FragmentNovelListBinding>() {
         }
     }
 
+    /** 排行页的子 tab 本身已经按 SFW / R18 / R18G 分好,不用再叠一层 */
+    private val isRankPage: Boolean
+        get() = viewModel.tag == NOVEL_TAG.Rank
+
     // 分级筛选:全年龄 / R18 / R18G,和插画页共用同一个设置
     private fun configRating() {
+        if (isRankPage) {
+            binding.btnRating.visibility = View.GONE
+            return
+        }
         binding.btnRating.text = com.perol.asdpl.pixivez.data.ContentRating.label()
         binding.btnRating.setOnClickListener {
             val labels = arrayOf(
@@ -88,9 +96,10 @@ class NovelListFragment : BaseVBFragment<FragmentNovelListBinding>() {
         }
     }
 
-    /** 只留下当前选中的分级(全年龄 / R18 / R18G) */
+    /** 只留下当前选中的分级(全年龄 / R18 / R18G);排行页不筛 */
     private fun visible(list: List<com.perol.asdpl.pixivez.data.model.Novel>) =
-        list.filter { com.perol.asdpl.pixivez.data.ContentRating.matches(it.x_restrict) }
+        if (isRankPage) list.toMutableList()
+        else list.filter { com.perol.asdpl.pixivez.data.ContentRating.matches(it.x_restrict) }
             .toMutableList()
 
     // 仅 Follow / UserBookmark 显示公开/非公开切换,照插画动态页的做法
