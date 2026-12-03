@@ -456,17 +456,16 @@ class UserMActivity : RinkActivity() {
                     Toasty.warning(this@UserMActivity, R.string.download_empty)
                     return@launch
                 }
-                val done = NovelBatchDownloader.exportAll(this@UserMActivity, novels) { d, t ->
-                    runOnUiThread {
-                        Toasty.normal(
-                            this@UserMActivity,
-                            getString(R.string.novel_exporting, d, t)
-                        )
-                    }
-                }
+                // 交给下载页的队列,逐本进度显示在下载页里
+                com.perol.asdpl.pixivez.ui.novel.NovelJobStore.start(
+                    this@UserMActivity,
+                    novels,
+                    { listOf(com.perol.asdpl.pixivez.ui.novel.NovelExporter.Format.TXT) },
+                    overwrite = false
+                )
                 Toasty.success(
                     this@UserMActivity,
-                    getString(R.string.novel_export_done, done)
+                    getString(R.string.download_queued, novels.size)
                 )
             } catch (e: Exception) {
                 Toasty.error(

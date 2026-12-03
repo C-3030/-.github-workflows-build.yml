@@ -206,6 +206,9 @@ class PxEZApp : Application() {
         }
 
         @JvmStatic
+        fun current(): Activity? = activityList.lastOrNull { !it.isFinishing }
+
+        @JvmStatic
         fun recreate() {
             for (i in activityList.size - 1 downTo 0) {
                 activityList[i].recreate()

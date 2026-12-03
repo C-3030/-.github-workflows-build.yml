@@ -19,7 +19,13 @@ data class DownloadEntry(
     val novelId: Int? = null,
     val model: DownloadModel? = null,
     val isTemp: Boolean = false,
+    /** 同一本小说的其它格式(txt / epub) */
+    val variants: List<File> = emptyList(),
 ) {
+    /** 这本书本地的全部文件(txt 在前) */
+    val files: List<File>
+        get() = variants.ifEmpty { listOfNotNull(file) }.sortedBy { it.extension != "txt" }
+
     val isDone: Boolean
         get() = when {
             isTemp -> false

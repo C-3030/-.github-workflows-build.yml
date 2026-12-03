@@ -252,17 +252,16 @@ class BatchSelectActivity : RinkActivity() {
                             runCatching { repo.api.getNovelDetail(item.id).novel }.getOrNull()
                         }
                     }
-                    val done = NovelBatchDownloader.exportAll(this@BatchSelectActivity, novels) { d, t ->
-                        runOnUiThread {
-                            Toasty.normal(
-                                this@BatchSelectActivity,
-                                getString(R.string.novel_exporting, d, t)
-                            )
-                        }
-                    }
+                    // 交给下载页的队列:在下载页能看到逐本进度
+                    com.perol.asdpl.pixivez.ui.novel.NovelJobStore.start(
+                        this@BatchSelectActivity,
+                        novels,
+                        { listOf(com.perol.asdpl.pixivez.ui.novel.NovelExporter.Format.TXT) },
+                        overwrite = false
+                    )
                     Toasty.success(
                         this@BatchSelectActivity,
-                        getString(R.string.novel_export_done, done)
+                        getString(R.string.download_queued, novels.size)
                     )
                 } catch (e: Exception) {
                     Toasty.error(

@@ -36,6 +36,10 @@
         android:title="@string/restart"
         app:showAsAction="never" />
     <item
+        android:id="@+id/action_redownload"
+        android:title="@string/redownload_novel"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_sort"
         android:icon="@drawable/ic_nv_filter"
         android:title="@string/search_sort"

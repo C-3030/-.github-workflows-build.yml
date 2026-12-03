@@ -197,20 +197,83 @@ object Works {
     fun downloadAll(data: List<Illust>, retryDownloaded: Boolean = true) {
         for (item in data) {
             if (retryDownloaded || !FileUtil.isDownloaded(item)) {
-                imageDownloadAll(item)
+                // 批量下载不逐个弹窗,直接覆盖(单张下载才问)
+                imageDownloadAll(item, ask = false)
             }
         }
     }
 
-    fun imageDownloadAll(illust: Illust) {
+    /** 第一张的目标文件(用来判断"是不是已经下过") */
+    private fun firstTargetFile(illust: Illust): File {
+        val single = illust.meta.size == 1
+        val filename = parseSaveFormat(illust, if (single) null else 0)
+        return File(getDownloadPath(illust, filename))
+    }
+
+    private var conflictDialogShowing = false
+
+    fun imageDownloadAll(illust: Illust, ask: Boolean = true) {
+        // 已经下过:弹窗问一下 不下载 / 覆盖 / 自动加 (1)
+        if (ask && !conflictDialogShowing &&
+            (FileUtil.isDownloaded(illust) || firstTargetFile(illust).exists())
+        ) {
+            val act = PxEZApp.ActivityCollector.current()
+            if (act != null) {
+                askIllustConflict(act, illust)
+                return
+            }
+        }
+        queueIllust(illust, "", false)
+    }
+
+    private fun queueIllust(illust: Illust, nameSuffix: String, overwrite: Boolean) {
         if (PxEZApp.ShowDownloadToast) {
             ToastQ.post(R.string.join_download_queue)
         }
         CoroutineScope(Dispatchers.IO).launch {
             for (i in illust.meta.indices) {
-                imgD(illust, i)
+                imgD(illust, i, nameSuffix, overwrite)
             }
         }
+    }
+
+    private fun askIllustConflict(act: android.app.Activity, illust: Illust) {
+        conflictDialogShowing = true
+        act.runOnUiThread {
+            try {
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(act)
+                    .setTitle(R.string.novel_exists_title)
+                    .setItems(
+                        arrayOf(
+                            act.getString(R.string.novel_exists_skip),
+                            act.getString(R.string.novel_exists_overwrite),
+                            act.getString(R.string.novel_exists_rename)
+                        )
+                    ) { d, which ->
+                        d.dismiss()
+                        conflictDialogShowing = false
+                        when (which) {
+                            0 -> Unit
+                            1 -> queueIllust(illust, "", true)
+                            else -> queueIllust(illust, " (1)", false)
+                        }
+                    }
+                    .setOnCancelListener { conflictDialogShowing = false }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            } catch (e: Exception) {
+                conflictDialogShowing = false
+                queueIllust(illust, "", true)
+            }
+        }
+    }
+
+    /** 给保存格式出来的文件名加上后缀(放在扩展名前面) */
+    private fun withSuffix(filename: String, suffix: String): String {
+        if (suffix.isBlank()) return filename
+        val dot = filename.lastIndexOf('.')
+        return if (dot > 0) filename.substring(0, dot) + suffix + filename.substring(dot)
+        else filename + suffix
     }
 
     fun ugoiraDownloadAll(ugoira: Illust, ugoiraMetadata: UgoiraMetadataBean) {
@@ -280,7 +343,7 @@ object Works {
         }
     }
 
-    fun imgD(illust: Illust, part: Int) {
+    fun imgD(illust: Illust, part: Int, nameSuffix: String = "", overwrite: Boolean = false) {
         val single = illust.meta.size == 1
         var url = mirrorLink(
             if (!single) {
@@ -290,10 +353,10 @@ object Works {
             }
         )
         val part = if (single) null else part.coerceAtLeast(0)
-        val filename = parseSaveFormat(illust, part)
+        val filename = withSuffix(parseSaveFormat(illust, part), nameSuffix)
         val path = getDownloadPath(illust)
         val targetFile = File(path, filename)
-        if (targetFile.exists()) {
+        if (targetFile.exists() && !overwrite) {
             ToastQ.post(R.string.alreadysaved)
             FileUtil.ListLog.add(illust.id)
             return

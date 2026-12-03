@@ -444,6 +444,11 @@
     <string name="tag_fav_favorite">收藏标签</string>
     <string name="open_work_page">打开作品页面</string>
     <string name="open_file">打开文件</string>
+    <string name="open_file_ext">打开文件(%1$s)</string>
+    <string name="redownload_novel">重新下载小说</string>
+    <string name="redownload_all">全部重下</string>
+    <string name="redownload_started">已加入重新下载队列</string>
+
     <string name="file_not_found">文件不存在或还没下载完</string>
     <string name="file_open_failed">没有能打开这个文件的应用</string>
     <string name="download">下载</string>

@@ -17,6 +17,7 @@ import com.afollestad.materialdialogs.files.folderChooser
 import com.afollestad.materialdialogs.list.listItems
 import com.ketch.DownloadModel
 import com.ketch.Status
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.perol.asdpl.pixivez.R
 import com.perol.asdpl.pixivez.base.MaterialDialogs
 import com.perol.asdpl.pixivez.base.RinkActivity
@@ -51,6 +52,21 @@ class DownloadManagerActivity : RinkActivity() {
     private val coverFetched = mutableSetOf<Int>()
     private val ketch by lazy { PxEZApp.instance.ketch }
 
+    // 小说导出任务在小说的栏目里显示进度,轻量轮询一下就够
+    private val jobHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var lastJobsRunning = false
+    private val jobPoller = object : Runnable {
+        override fun run() {
+            if (currentTab == 1) {
+                val running = com.perol.asdpl.pixivez.ui.novel.NovelJobStore.hasRunning()
+                if (running || lastJobsRunning) render()
+                lastJobsRunning = running
+                if (!running) com.perol.asdpl.pixivez.ui.novel.NovelJobStore.clearFinished()
+            }
+            jobHandler.postDelayed(this, 1000)
+        }
+    }
+
     internal class KetchDiffCallback : DiffUtil.ItemCallback<DownloadModel>() {
         override fun areItemsTheSame(oldItem: DownloadModel, newItem: DownloadModel): Boolean {
             return oldItem.id == newItem.id
@@ -61,6 +77,16 @@ class DownloadManagerActivity : RinkActivity() {
         }
 
     }
+    override fun onResume() {
+        super.onResume()
+        jobHandler.postDelayed(jobPoller, 800)
+    }
+
+    override fun onPause() {
+        jobHandler.removeCallbacks(jobPoller)
+        super.onPause()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityDownloadManagerBinding.inflate(layoutInflater)
@@ -222,43 +248,62 @@ class DownloadManagerActivity : RinkActivity() {
                     )
                 }
         } else {
-            val records = NovelDownloadStore.all()
-            val recordPaths = records.map { it.path }.toSet()
-            records.forEach { item ->
-                val file = File(item.path)
-                result.add(
-                    DownloadEntry(
-                        key = "novel-${item.path}",
-                        title = item.title,
-                        subtitle = "${item.format} · ${sizeText(item.size)} · ${dateText(file)}",
-                        progress = 100,
-                        isNovel = true,
-                        file = file,
-                        coverUrl = item.thumb.ifBlank { localCover(file) },
-                        novelId = item.id.takeIf { it != 0 }
-                            ?: file.nameWithoutExtension.substringAfterLast('_').toIntOrNull()
-                            ?: idFromFile(file)
-                    )
-                )
-            }
-            DownloadFiles.list(File(store, "Novel"))
-                .filter { DownloadFiles.isNovel(it) && it.absolutePath !in recordPaths }
-                .forEach { file ->
-                    val nid = file.nameWithoutExtension.substringAfterLast('_')
-                        .toIntOrNull()
+            // 正在导出的任务(批量导出/重新下载)排在最上面,带进度
+            com.perol.asdpl.pixivez.ui.novel.NovelJobStore.snapshot()
+                .filter { it.state == com.perol.asdpl.pixivez.ui.novel.NovelJobStore.State.RUNNING }
+                .forEach { job ->
                     result.add(
                         DownloadEntry(
-                            key = "novel-file-${file.absolutePath}",
-                            title = file.nameWithoutExtension.substringBeforeLast('_'),
-                            subtitle = "${file.extension} · ${sizeText(file.length())}",
-                            progress = 100,
+                            key = "job-${job.key}",
+                            title = job.title,
+                            subtitle = "导出中 · " + job.formats.joinToString("/") { it.ext.uppercase() },
+                            progress = job.progress,
                             isNovel = true,
-                            file = file,
-                            coverUrl = localCover(file),
-                            novelId = nid
+                            novelId = job.novelId.takeIf { it != 0 },
+                            isTemp = true
                         )
                     )
                 }
+
+            val records = NovelDownloadStore.all()
+            val byId = records.associateBy { it.id }
+            // 同一本可能有 txt / epub:按作品 id(或文件名)合并成一行
+            val groups = LinkedHashMap<String, MutableList<File>>()
+            records.forEach { item ->
+                val file = File(item.path)
+                if (!file.exists()) return@forEach
+                val key = novelKeyOf(file)
+                groups.getOrPut(key) { mutableListOf() }.add(file)
+            }
+            DownloadFiles.list(File(store, "Novel"))
+                .filter { DownloadFiles.isNovel(it) }
+                .forEach { file ->
+                    val key = novelKeyOf(file)
+                    val list = groups.getOrPut(key) { mutableListOf() }
+                    if (list.none { it.absolutePath == file.absolutePath }) list.add(file)
+                }
+            groups.forEach { (key, files) ->
+                val sorted = files.sortedBy { it.extension != "txt" }
+                val primary = sorted.first()
+                val nid = key.removePrefix("id:").toIntOrNull()
+                val record = nid?.let { byId[it] } ?: records.firstOrNull { it.path == primary.absolutePath }
+                val formats = sorted.joinToString(" + ") { it.extension.uppercase() }
+                val size = sorted.sumOf { it.length() }
+                result.add(
+                    DownloadEntry(
+                        key = "novel-$key",
+                        title = record?.title?.ifBlank { null }
+                            ?: primary.nameWithoutExtension.substringBeforeLast('_'),
+                        subtitle = "$formats · ${sizeText(size)} · ${dateText(primary)}",
+                        progress = 100,
+                        isNovel = true,
+                        file = primary,
+                        coverUrl = record?.thumb?.ifBlank { null } ?: localCover(primary),
+                        novelId = nid,
+                        variants = sorted
+                    )
+                )
+            }
         }
         return result
     }
@@ -389,6 +434,90 @@ class DownloadManagerActivity : RinkActivity() {
             ?.let { android.net.Uri.fromFile(it).toString() }
     }
 
+    /** 同一本小说的合并 key:文件名末尾就是作品 id */
+    private fun novelKeyOf(file: File): String {
+        val nid = file.nameWithoutExtension.substringAfterLast('_').toIntOrNull()
+        return if (nid != null) "id:$nid" else "name:" + file.nameWithoutExtension
+    }
+
+    private data class NovelFileGroup(val id: Int, val title: String, val files: List<File>)
+
+    /** 扫描 /PxEz/Novel 下的小说文件,按作品分组 */
+    private fun scanNovelFiles(): List<NovelFileGroup> {
+        val dir = File(PxEZApp.storepath, "Novel")
+        val map = LinkedHashMap<Int, MutableList<File>>()
+        DownloadFiles.list(dir).filter { DownloadFiles.isNovel(it) }.forEach { f ->
+            val id = f.nameWithoutExtension.substringAfterLast('_').toIntOrNull() ?: return@forEach
+            map.getOrPut(id) { mutableListOf() }.add(f)
+        }
+        return map.map { (id, files) ->
+            NovelFileGroup(
+                id,
+                files.first().nameWithoutExtension.substringBeforeLast('_'),
+                files.sortedBy { it.extension != "txt" }
+            )
+        }.sortedBy { it.title }
+    }
+
+    /** 重新下载:勾选作品(或全部),覆盖原文件;有 txt 就重下 txt,有 epub 就重下 epub */
+    private fun showRedownloadDialog() {
+        val groups = scanNovelFiles()
+        if (groups.isEmpty()) {
+            Toasty.warning(this, R.string.download_empty)
+            return
+        }
+        val labels = groups.map { g ->
+            g.title + " (" + g.files.joinToString("/") { it.extension.uppercase() } + ")"
+        }.toTypedArray()
+        val checked = BooleanArray(groups.size)
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.redownload_novel)
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton(R.string.ok) { _, _ ->
+                val picked = groups.filterIndexed { index, _ -> checked[index] }
+                if (picked.isEmpty()) return@setPositiveButton
+                startRedownload(picked)
+            }
+            .setNeutralButton(R.string.redownload_all) { _, _ -> startRedownload(groups) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun startRedownload(groups: List<NovelFileGroup>) {
+        lifecycleScope.launch {
+            val details = withContext(Dispatchers.IO) {
+                val repo = com.perol.asdpl.pixivez.data.RetrofitRepository.getInstance()
+                groups.mapNotNull { g ->
+                    runCatching { repo.api.getNovelDetail(g.id).novel }.getOrNull()?.let { it to g }
+                }
+            }
+            if (details.isEmpty()) {
+                Toasty.error(this@DownloadManagerActivity, getString(R.string.download_failed, ""))
+                return@launch
+            }
+            val formats = details.associate { (novel, g) ->
+                novel.id to g.files.map { f ->
+                    if (f.extension.equals("epub", true)) {
+                        com.perol.asdpl.pixivez.ui.novel.NovelExporter.Format.EPUB
+                    } else {
+                        com.perol.asdpl.pixivez.ui.novel.NovelExporter.Format.TXT
+                    }
+                }.distinct()
+            }
+            com.perol.asdpl.pixivez.ui.novel.NovelJobStore.start(
+                this@DownloadManagerActivity,
+                details.map { it.first },
+                { novel -> formats[novel.id].orEmpty() },
+                overwrite = true
+            )
+            Toasty.success(this@DownloadManagerActivity, R.string.redownload_started)
+            currentTab = 1
+            binding.downloadTabs.getTabAt(1)?.select()
+        }
+    }
+
     private fun dateText(file: File): String =
         android.text.format.DateFormat.format("MM-dd HH:mm", file.lastModified()).toString()
 
@@ -408,10 +537,21 @@ class DownloadManagerActivity : RinkActivity() {
                 entry.novelId?.let { com.perol.asdpl.pixivez.ui.novel.NovelActivity.start(this, it) }
             }
         }
-        // 只有下完的文件才能"打开文件",进行中的不显示这个选项
-        if (entry.file != null && entry.isDone) {
-            labels.add(getString(R.string.open_file))
-            actions.add { entry.file?.let { FileOpenUtil.open(this, it) } }
+        // 只有下完的文件才能"打开文件",进行中的不显示这个选项;
+        // 小说同时有 txt / epub 时按格式分开列
+        if (entry.isDone) {
+            val files = entry.files
+            if (entry.isNovel && files.size > 1) {
+                files.forEach { f ->
+                    labels.add(getString(R.string.open_file_ext, f.extension.uppercase()))
+                    actions.add { FileOpenUtil.open(this, f) }
+                }
+            } else {
+                files.firstOrNull()?.let { f ->
+                    labels.add(getString(R.string.open_file))
+                    actions.add { FileOpenUtil.open(this, f) }
+                }
+            }
         }
         if (labels.isEmpty()) return
         MaterialDialogs(this)
@@ -535,6 +675,10 @@ class DownloadManagerActivity : RinkActivity() {
 
             R.id.action_import -> {
                 showImportDialog()
+            }
+
+            R.id.action_redownload -> {
+                showRedownloadDialog()
             }
         }
         return true
