@@ -297,6 +297,17 @@ class MainActivity : RinkActivity(), NavigationView.OnNavigationItemSelectedList
     private lateinit var binding: AppMainBinding
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 切模式/系统恢复时,旧实例留下的页面 fragment 会被 FragmentManager 按同样的
+        // tag(android:switcher:viewpager:pos)恢复回来,数据就还是上一次的;
+        // 这里先清干净,让下面的 pager adapter 重新建页面、重新拉数据。
+        if (savedInstanceState != null) {
+            val fm = supportFragmentManager
+            if (fm.fragments.isNotEmpty()) {
+                fm.beginTransaction().apply {
+                    fm.fragments.toList().forEach { remove(it) }
+                }.commitNowAllowingStateLoss()
+            }
+        }
         if (AppDataRepo.userInited().not()) {
             startActivity(
                 Intent(

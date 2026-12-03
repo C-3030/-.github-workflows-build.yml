@@ -5,15 +5,34 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <!-- 仅 Follow / UserBookmark 显示:公开 / 非公开 切换 -->
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btn_restrict"
-        style="@style/Widget.MaterialComponents.Button.TextButton"
-        android:layout_width="wrap_content"
+    <!-- 顶部一条:左边是分级筛选(全年龄/R18/R18G),右边只在 Follow/收藏 显示公开/非公开 -->
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="end"
-        android:visibility="gone"
-        app:icon="@drawable/ic_action_expand" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_rating"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:icon="@drawable/ic_nv_filter" />
+
+        <Space
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
+        <!-- 仅 Follow / UserBookmark 显示:公开 / 非公开 切换 -->
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_restrict"
+            style="@style/Widget.MaterialComponents.Button.TextButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:visibility="gone"
+            app:icon="@drawable/ic_action_expand" />
+    </LinearLayout>
 
     <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
         android:id="@+id/swipe_refresh_layout"

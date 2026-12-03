@@ -7,6 +7,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.perol.asdpl.pixivez.R
 import androidx.lifecycle.lifecycleScope
 import com.perol.asdpl.pixivez.base.BaseVBFragment
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.perol.asdpl.pixivez.base.MaterialDialogs
 import com.perol.asdpl.pixivez.databinding.FragmentNovelListBinding
 import com.perol.asdpl.pixivez.objects.argument
@@ -47,6 +48,7 @@ class NovelListFragment : BaseVBFragment<FragmentNovelListBinding>() {
         }
         novelListAdapter.setOnLoadMoreListener { viewModel.onLoadMore() }
         binding.swipeRefreshLayout.setOnRefreshListener { viewModel.onLoadFirst() }
+        configRating()
         configRestrict()
         // 搜索页改筛选(包含/排除标签)后,本页要跟着重新搜
         if (viewModel.tag == NOVEL_TAG.Search) {
@@ -57,6 +59,39 @@ class NovelListFragment : BaseVBFragment<FragmentNovelListBinding>() {
             }
         }
     }
+
+    // 分级筛选:全年龄 / R18 / R18G,和插画页共用同一个设置
+    private fun configRating() {
+        binding.btnRating.text = com.perol.asdpl.pixivez.data.ContentRating.label()
+        binding.btnRating.setOnClickListener {
+            val labels = arrayOf(
+                getString(R.string.rating_all),
+                getString(R.string.rating_r18),
+                getString(R.string.rating_r18g)
+            )
+            MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.rating_filter)
+                .setSingleChoiceItems(
+                    labels,
+                    com.perol.asdpl.pixivez.data.ContentRating.level
+                ) { d, which ->
+                    d.dismiss()
+                    val old = com.perol.asdpl.pixivez.data.ContentRating.level
+                    if (which == old) return@setSingleChoiceItems
+                    com.perol.asdpl.pixivez.data.ContentRating.level = which
+                    binding.btnRating.text = com.perol.asdpl.pixivez.data.ContentRating.label()
+                    // 重新拉一页,免得被筛掉的条目在列表里留空
+                    novelListAdapter.setList(mutableListOf())
+                    viewModel.onLoadFirst()
+                }
+                .show()
+        }
+    }
+
+    /** 只留下当前选中的分级(全年龄 / R18 / R18G) */
+    private fun visible(list: List<com.perol.asdpl.pixivez.data.model.Novel>) =
+        list.filter { com.perol.asdpl.pixivez.data.ContentRating.matches(it.x_restrict) }
+            .toMutableList()
 
     // 仅 Follow / UserBookmark 显示公开/非公开切换,照插画动态页的做法
     private fun configRestrict() {
@@ -91,13 +126,19 @@ class NovelListFragment : BaseVBFragment<FragmentNovelListBinding>() {
 
     private fun initViewModel() {
         viewModel.data.observe(viewLifecycleOwner) {
-            if (it != null) novelListAdapter.setList(it) else novelListAdapter.loadMoreFail()
+            if (it != null) novelListAdapter.setList(visible(it)) else novelListAdapter.loadMoreFail()
         }
         viewModel.nextUrl.observe(viewLifecycleOwner) {
             if (it != null) novelListAdapter.loadMoreComplete() else novelListAdapter.loadMoreEnd()
         }
         viewModel.dataAdded.observe(viewLifecycleOwner) {
-            if (it != null) novelListAdapter.addData(it) else novelListAdapter.loadMoreFail()
+            if (it == null) {
+                novelListAdapter.loadMoreFail()
+                return@observe
+            }
+            val more = visible(it)
+            if (more.isEmpty()) novelListAdapter.loadMoreComplete()
+            else novelListAdapter.addData(more)
         }
         viewModel.isRefreshing.observe(viewLifecycleOwner) {
             binding.swipeRefreshLayout.isRefreshing = it

@@ -159,6 +159,41 @@
             android:text="@string/ai_generated" />
     </com.google.android.material.button.MaterialButtonToggleGroup>
 
+    <!-- 分级:全年龄 / R18 / R18G,必须选一个 -->
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/toggle_rating"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:paddingHorizontal="10dp"
+        app:selectionRequired="true"
+        app:singleSelection="true">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/show_rating_all"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/rating_all" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/show_rating_r18"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/rating_r18" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/show_rating_r18g"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/rating_r18g" />
+    </com.google.android.material.button.MaterialButtonToggleGroup>
+
     <com.google.android.material.button.MaterialButtonToggleGroup
         android:id="@+id/toggle_type"
         android:layout_width="match_parent"

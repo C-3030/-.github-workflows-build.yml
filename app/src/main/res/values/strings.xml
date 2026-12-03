@@ -418,6 +418,10 @@
     <string name="download_queued">已加入下载队列:%1$d 个作品</string>
     <string name="download_empty">没有可下载的作品</string>
     <string name="download_failed">获取失败:%1$s</string>
+    <string name="rating_all">全年龄</string>
+    <string name="rating_r18">R18</string>
+    <string name="rating_r18g">R18G</string>
+    <string name="rating_filter">分级筛选</string>
     <string name="novel_exists_title">已有同名文件</string>
     <string name="novel_exists_skip">不下载</string>
     <string name="novel_exists_overwrite">覆盖</string>

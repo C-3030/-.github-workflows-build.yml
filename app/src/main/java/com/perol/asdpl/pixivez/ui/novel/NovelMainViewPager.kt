@@ -8,7 +8,7 @@ import com.perol.asdpl.pixivez.R
 // 小说模式的三个 tab:标题/图标集中在这里,MainActivity 用它渲染底部导航,
 // 以前底部导航按插画模式的 NavConfig 渲染,导致"写收藏其实是排行"的错位
 enum class NovelPage(val title: String, val iconRes: Int) {
-    Recommend("推荐", R.drawable.ic_nv_home),
+    Recommend("首页", R.drawable.ic_nv_home),
     Rank("排行", R.drawable.ic_nv_rank),
     Follow("动态", R.drawable.ic_nv_star),
     Bookmark("收藏", R.drawable.ic_heart_outline)

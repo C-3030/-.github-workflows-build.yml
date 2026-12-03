@@ -113,7 +113,9 @@ class PicsFilter(tag: String) : PicListFilterKV(tag) {
     var blockTags: Set<String>? = null
     var blockUsers: Set<Int>? = null
     fun needHide(item: Illust, checkBlock: Boolean = false, checkSanity: Boolean = true): Boolean =
-        (checkBlock && needBlock(item)) || (checkSanity && blockSanity(item)) ||
+        // 分级:全年龄 / R18 / R18G 三选一,不属于当前选中的就隐藏
+        (!com.perol.asdpl.pixivez.data.ContentRating.matches(item.x_restrict)) ||
+                (checkBlock && needBlock(item)) || (checkSanity && blockSanity(item)) ||
                 xorCondition(showPrivate, showPublic, item.restricted) ||
                 xorCondition(showBookmarked, showNotBookmarked, item.is_bookmarked) ||
                 xorCondition(showFollowed, showNotFollowed, item.user.is_followed) ||
@@ -184,6 +186,11 @@ fun showFilterDialog(
     }
 
     val dialog = DialogPicListFilterBinding.inflate(layoutInflater)
+    // 分级三选一(全年龄 / R18 / R18G):按钮 id 按 0/1/2 排
+    val ratingButtons = intArrayOf(
+        R.id.show_rating_all, R.id.show_rating_r18, R.id.show_rating_r18g
+    )
+    val ratingBefore = com.perol.asdpl.pixivez.data.ContentRating.level
     dialog.apply {
         if (!PxEZApp.instance.pre.getBoolean("init_download_filter", false))
             toggleDownload.setOnClickListener {
@@ -218,6 +225,8 @@ fun showFilterDialog(
 
         pairBtnFilter(showPrivate, filter::showPrivate)
         pairBtnFilter(showPublic, filter::showPublic)
+
+        toggleRating.check(ratingButtons[ratingBefore])
         listOf(
             hideUserImg,
             showUserImg
@@ -250,6 +259,12 @@ fun showFilterDialog(
                 picListFragment.picListAdapter.initData(data)
                 //Note: keep default behavior if not specified
                 filterModel.filter.adapterType = adapterVersion.ordinal
+            }
+            val ratingNow = ratingButtons.indexOf(dialog.toggleRating.checkedButtonId)
+                .coerceAtLeast(0)
+            if (ratingNow != ratingBefore) {
+                com.perol.asdpl.pixivez.data.ContentRating.level = ratingNow
+                changed = true
             }
             if (changed) {
                 picListFragment.picListAdapter.resetFilterFlag()
