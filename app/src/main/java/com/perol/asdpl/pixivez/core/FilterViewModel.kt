@@ -194,6 +194,7 @@ fun showFilterDialog(
         R.id.show_rating_all, R.id.show_rating_r18, R.id.show_rating_r18g
     )
     val ratingBefore = com.perol.asdpl.pixivez.data.ContentRating.mask
+    val filter = filterModel.filter
     dialog.apply {
         if (!PxEZApp.instance.pre.getBoolean("init_download_filter", false))
             toggleDownload.setOnClickListener {
@@ -202,7 +203,6 @@ fun showFilterDialog(
         if (PxEZApp.instance.pre.getBoolean("r18on", false)) {
             dialog.toggleRestrict.visibility = View.VISIBLE
         }
-        val filter = filterModel.filter
         sliderSanity.valueTo = PxEZApp.restrictSanity.toFloat()
         sliderSanity.value = filter.maxSanity.toFloat()
         sliderSpan.value = layoutManager.spanCount.toFloat()
@@ -233,7 +233,8 @@ fun showFilterDialog(
         toggleRating.visibility =
             if (filter.ratingFilterEnabled) View.VISIBLE else View.GONE
         ratingButtons.forEachIndexed { level, id ->
-            toggleRating.check(id, com.perol.asdpl.pixivez.data.ContentRating.isOn(level))
+            if (com.perol.asdpl.pixivez.data.ContentRating.isOn(level)) toggleRating.check(id)
+            else toggleRating.uncheck(id)
         }
         listOf(
             hideUserImg,
