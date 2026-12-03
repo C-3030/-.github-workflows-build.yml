@@ -297,17 +297,6 @@ class MainActivity : RinkActivity(), NavigationView.OnNavigationItemSelectedList
     private lateinit var binding: AppMainBinding
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // 切模式/系统恢复时,旧实例留下的页面 fragment 会被 FragmentManager 按同样的
-        // tag(android:switcher:viewpager:pos)恢复回来,数据就还是上一次的;
-        // 这里先清干净,让下面的 pager adapter 重新建页面、重新拉数据。
-        if (savedInstanceState != null) {
-            val fm = supportFragmentManager
-            if (fm.fragments.isNotEmpty()) {
-                fm.beginTransaction().apply {
-                    fm.fragments.toList().forEach { remove(it) }
-                }.commitNowAllowingStateLoss()
-            }
-        }
         if (AppDataRepo.userInited().not()) {
             startActivity(
                 Intent(
@@ -366,7 +355,8 @@ class MainActivity : RinkActivity(), NavigationView.OnNavigationItemSelectedList
         binding.contentView.offscreenPageLimit =
             if (PxEZApp.instance.pre.getBoolean("refreshTab", false)) 0 else 3
 
-        val position = (PxEZApp.instance.pre.getString("firstpage", "0")?.toInt() ?: 0)
+        val pageKey = if (novelMode) "novel_page" else "firstpage"
+        val position = (PxEZApp.instance.pre.getString(pageKey, "0")?.toInt() ?: 0)
             .coerceIn(0, (binding.tablayout.tabCount - 1).coerceAtLeast(0))
         binding.tablayout.getTabAt(position)?.let { binding.tablayout.selectTab(it) }
         binding.tablayout.addOnTabSelectedListener(object :
@@ -393,6 +383,10 @@ class MainActivity : RinkActivity(), NavigationView.OnNavigationItemSelectedList
             override fun onTabSelected(tab: TabLayout.Tab) {
                 if (binding.navRail.isVisible) {
                     binding.navRail.selectedItemId = binding.navRail.menu[tab.position].itemId
+                }
+                // 记住这一页,切换插画/小说模式回来时还停在这里
+                PxEZApp.instance.pre.edit {
+                    putString(if (novelMode) "novel_page" else "firstpage", tab.position.toString())
                 }
             }
         })

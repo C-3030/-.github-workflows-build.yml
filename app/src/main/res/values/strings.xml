@@ -422,6 +422,7 @@
     <string name="rating_r18">R18</string>
     <string name="rating_r18g">R18G</string>
     <string name="rating_filter">分级筛选</string>
+    <string name="rating_keep_one">至少保留一个分级</string>
     <string name="novel_exists_title">已有同名文件</string>
     <string name="novel_exists_skip">不下载</string>
     <string name="novel_exists_overwrite">覆盖</string>

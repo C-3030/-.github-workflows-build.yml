@@ -10,6 +10,7 @@ import com.perol.asdpl.pixivez.base.BaseVBFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.perol.asdpl.pixivez.base.MaterialDialogs
 import com.perol.asdpl.pixivez.databinding.FragmentNovelListBinding
+import com.perol.asdpl.pixivez.objects.Toasty
 import com.perol.asdpl.pixivez.objects.argument
 import com.perol.asdpl.pixivez.objects.argumentNullable
 import com.perol.asdpl.pixivez.services.Event
@@ -64,9 +65,10 @@ class NovelListFragment : BaseVBFragment<FragmentNovelListBinding>() {
     private val isRankPage: Boolean
         get() = viewModel.tag == NOVEL_TAG.Rank
 
-    // 分级筛选:全年龄 / R18 / R18G,和插画页共用同一个设置
+    // 分级筛选:全年龄 / R18 / R18G(可多选,至少一个),和插画页共用同一个设置
     private fun configRating() {
-        if (isRankPage) {
+        if (isRankPage || viewModel.tag == NOVEL_TAG.Search) {
+            // 排行子 tab 本来就按分级分好了;搜索页另有标签筛选
             binding.btnRating.visibility = View.GONE
             return
         }
@@ -77,21 +79,33 @@ class NovelListFragment : BaseVBFragment<FragmentNovelListBinding>() {
                 getString(R.string.rating_r18),
                 getString(R.string.rating_r18g)
             )
+            val checked = booleanArrayOf(
+                com.perol.asdpl.pixivez.data.ContentRating.isOn(0),
+                com.perol.asdpl.pixivez.data.ContentRating.isOn(1),
+                com.perol.asdpl.pixivez.data.ContentRating.isOn(2)
+            )
             MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.rating_filter)
-                .setSingleChoiceItems(
-                    labels,
-                    com.perol.asdpl.pixivez.data.ContentRating.level
-                ) { d, which ->
-                    d.dismiss()
-                    val old = com.perol.asdpl.pixivez.data.ContentRating.level
-                    if (which == old) return@setSingleChoiceItems
-                    com.perol.asdpl.pixivez.data.ContentRating.level = which
+                .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                    checked[which] = isChecked
+                }
+                .setPositiveButton(R.string.ok) { _, _ ->
+                    if (checked.none { it }) {
+                        Toasty.warning(requireContext(), R.string.rating_keep_one)
+                        return@setPositiveButton
+                    }
+                    var mask = 0
+                    checked.forEachIndexed { level, on -> if (on) mask = mask or (1 shl level) }
+                    if (mask == com.perol.asdpl.pixivez.data.ContentRating.mask) {
+                        return@setPositiveButton
+                    }
+                    com.perol.asdpl.pixivez.data.ContentRating.mask = mask
                     binding.btnRating.text = com.perol.asdpl.pixivez.data.ContentRating.label()
                     // 重新拉一页,免得被筛掉的条目在列表里留空
                     novelListAdapter.setList(mutableListOf())
                     viewModel.onLoadFirst()
                 }
+                .setNegativeButton(R.string.cancel, null)
                 .show()
         }
     }

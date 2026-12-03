@@ -167,7 +167,7 @@
         android:layout_gravity="center_horizontal"
         android:paddingHorizontal="10dp"
         app:selectionRequired="true"
-        app:singleSelection="true">
+        app:singleSelection="false">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/show_rating_all"

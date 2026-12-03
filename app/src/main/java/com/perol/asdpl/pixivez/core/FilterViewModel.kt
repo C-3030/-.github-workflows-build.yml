@@ -112,9 +112,11 @@ fun xorCondition(showTrue: Boolean, showFalse: Boolean, bool: Boolean): Boolean 
 class PicsFilter(tag: String) : PicListFilterKV(tag) {
     var blockTags: Set<String>? = null
     var blockUsers: Set<Int>? = null
+    /** 首页(推荐)本来就不会推 R18/R18G,别在那里做分级过滤 */
+    var ratingFilterEnabled = true
     fun needHide(item: Illust, checkBlock: Boolean = false, checkSanity: Boolean = true): Boolean =
-        // 分级:全年龄 / R18 / R18G 三选一,不属于当前选中的就隐藏
-        (!com.perol.asdpl.pixivez.data.ContentRating.matches(item.x_restrict)) ||
+        // 分级:全年龄 / R18 / R18G 多选,没勾上的隐藏
+        (ratingFilterEnabled && !com.perol.asdpl.pixivez.data.ContentRating.matches(item.x_restrict)) ||
                 (checkBlock && needBlock(item)) || (checkSanity && blockSanity(item)) ||
                 xorCondition(showPrivate, showPublic, item.restricted) ||
                 xorCondition(showBookmarked, showNotBookmarked, item.is_bookmarked) ||
@@ -153,6 +155,7 @@ class FilterViewModel : ViewModel() {
     fun init(tag: String) {
         TAG = tag
         filter = PicsFilter(TAG)
+        filter.ratingFilterEnabled = TAG_TYPE.check(TAG) != TAG_TYPE.Recommend
         if (!PxEZApp.instance.pre.getBoolean("r18on", false))
             filter.showPrivate = false
         if (filter.adapterType >= 0)
@@ -190,7 +193,7 @@ fun showFilterDialog(
     val ratingButtons = intArrayOf(
         R.id.show_rating_all, R.id.show_rating_r18, R.id.show_rating_r18g
     )
-    val ratingBefore = com.perol.asdpl.pixivez.data.ContentRating.level
+    val ratingBefore = com.perol.asdpl.pixivez.data.ContentRating.mask
     dialog.apply {
         if (!PxEZApp.instance.pre.getBoolean("init_download_filter", false))
             toggleDownload.setOnClickListener {
@@ -226,7 +229,12 @@ fun showFilterDialog(
         pairBtnFilter(showPrivate, filter::showPrivate)
         pairBtnFilter(showPublic, filter::showPublic)
 
-        toggleRating.check(ratingButtons[ratingBefore])
+        // 分级可以多选:把当前勾上的都点亮;首页(推荐)不显示这一行
+        toggleRating.visibility =
+            if (filter.ratingFilterEnabled) View.VISIBLE else View.GONE
+        ratingButtons.forEachIndexed { level, id ->
+            toggleRating.check(id, com.perol.asdpl.pixivez.data.ContentRating.isOn(level))
+        }
         listOf(
             hideUserImg,
             showUserImg
@@ -260,11 +268,16 @@ fun showFilterDialog(
                 //Note: keep default behavior if not specified
                 filterModel.filter.adapterType = adapterVersion.ordinal
             }
-            val ratingNow = ratingButtons.indexOf(dialog.toggleRating.checkedButtonId)
-                .coerceAtLeast(0)
-            if (ratingNow != ratingBefore) {
-                com.perol.asdpl.pixivez.data.ContentRating.level = ratingNow
-                changed = true
+            if (filter.ratingFilterEnabled) {
+                val checked = dialog.toggleRating.checkedButtonIds
+                var ratingNow = 0
+                ratingButtons.forEachIndexed { level, id ->
+                    if (id in checked) ratingNow = ratingNow or (1 shl level)
+                }
+                if (ratingNow != 0 && ratingNow != ratingBefore) {
+                    com.perol.asdpl.pixivez.data.ContentRating.mask = ratingNow
+                    changed = true
+                }
             }
             if (changed) {
                 picListFragment.picListAdapter.resetFilterFlag()
