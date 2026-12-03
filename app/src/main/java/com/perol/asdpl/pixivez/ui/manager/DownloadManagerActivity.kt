@@ -355,11 +355,10 @@ class DownloadManagerActivity : RinkActivity() {
         }
     }
 
-    /** 把网络封面缓存成本地 <文件名>_cover.jpg,以后离线也能显示 */
+    /** 把网络封面缓存到应用私有 cache(不进相册),以后离线也能显示 */
     private fun saveCoverNear(file: java.io.File, url: String) {
         if (url.isBlank()) return
-        val target = java.io.File(file.parentFile, file.nameWithoutExtension + "_cover.jpg")
-        if (target.exists()) return
+        if (com.perol.asdpl.pixivez.data.NovelCoverCache.find(file) != null) return
         try {
             val client = com.perol.asdpl.pixivez.networks.RestClient.downloadHttpClient
             val request = okhttp3.Request.Builder()
@@ -367,15 +366,22 @@ class DownloadManagerActivity : RinkActivity() {
                 .header("Referer", "https://www.pixiv.net/")
                 .build()
             client.newCall(request).execute().use { resp ->
-                if (resp.isSuccessful) resp.body?.bytes()?.let { target.writeBytes(it) }
+                if (resp.isSuccessful) {
+                    resp.body?.bytes()?.let {
+                        com.perol.asdpl.pixivez.data.NovelCoverCache.save(file, it)
+                    }
+                }
             }
         } catch (e: Exception) {
             // 拿不到就算了
         }
     }
 
-    /** 导出时一起存下来的 <文件名>_cover.jpg */
+    /** 导出时缓存的封面(应用私有 cache;老版本留在导出目录的也兼容读) */
     private fun localCover(file: File): String? {
+        com.perol.asdpl.pixivez.data.NovelCoverCache.find(file)?.let {
+            return android.net.Uri.fromFile(it).toString()
+        }
         val base = file.nameWithoutExtension
         val candidates = listOf("_cover.jpg", "_cover.png", "_cover.webp")
         return candidates.map { File(file.parentFile, base + it) }

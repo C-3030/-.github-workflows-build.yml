@@ -45,7 +45,9 @@ class BatchSelectActivity : RinkActivity() {
     private lateinit var binding: com.perol.asdpl.pixivez.databinding.ActivityBatchSelectBinding
     private lateinit var adapter: SelectAdapter
     private var userId = 0
-    private var tab = 0
+    private var tab = KIND_ILLUST
+    // 有的用户只有插画、有的只有小说:空的那类直接不显示 tab
+    private var tabKinds = listOf(KIND_ILLUST, KIND_NOVEL, KIND_BOOKMARK)
     private val illustItems = mutableListOf<WorkItem>()
     private val novelItems = mutableListOf<WorkItem>()
     private val bookmarkItems = mutableListOf<WorkItem>()
@@ -73,12 +75,9 @@ class BatchSelectActivity : RinkActivity() {
             adapter.notifyItemChanged(position)
             updateButton()
         }
-        binding.tabs.addTab(binding.tabs.newTab().setText(R.string.works_illust))
-        binding.tabs.addTab(binding.tabs.newTab().setText(R.string.works_novel))
-        binding.tabs.addTab(binding.tabs.newTab().setText(R.string.download_bookmark))
         binding.tabs.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(t: TabLayout.Tab) {
-                tab = t.position
+                tab = tabKinds.getOrElse(t.position) { KIND_ILLUST }
                 render()
                 loadMoreIfNeeded()
             }
@@ -121,15 +120,39 @@ class BatchSelectActivity : RinkActivity() {
                 Toasty.error(this@BatchSelectActivity, getString(R.string.download_failed, e.message ?: ""))
             }
             loading = false
-            render()
+            setupTabs()
         }
+    }
+
+    /** 首屏数据回来后再决定显示哪几个 tab:没有插画就不显示「插画」,没有小说就不显示「小说」 */
+    private fun setupTabs() {
+        val kinds = mutableListOf<Int>()
+        if (illustItems.isNotEmpty()) kinds.add(KIND_ILLUST)
+        if (novelItems.isNotEmpty()) kinds.add(KIND_NOVEL)
+        kinds.add(KIND_BOOKMARK)
+        if (kinds == tabKinds && binding.tabs.tabCount == kinds.size) {
+            render()
+            return
+        }
+        tabKinds = kinds
+        binding.tabs.removeAllTabs()
+        kinds.forEach { kind ->
+            val title = when (kind) {
+                KIND_ILLUST -> R.string.works_illust
+                KIND_NOVEL -> R.string.works_novel
+                else -> R.string.download_bookmark
+            }
+            binding.tabs.addTab(binding.tabs.newTab().setText(title))
+        }
+        tab = kinds.first()
+        render()
     }
 
     private fun loadMoreIfNeeded() {
         if (loading) return
         val next = when (tab) {
-            0 -> illustNext
-            1 -> novelNext
+            KIND_ILLUST -> illustNext
+            KIND_NOVEL -> novelNext
             else -> bookmarkNext
         }
         if (next.isNullOrBlank()) return
@@ -139,7 +162,7 @@ class BatchSelectActivity : RinkActivity() {
                 withContext(Dispatchers.IO) {
                     val repo = RetrofitRepository.getInstance()
                     when (tab) {
-                        0 -> {
+                        KIND_ILLUST -> {
                             val page = repo.getIllustNext(next)
                             illustItems.addAll(page.illusts.map {
                                 WorkItem(it.id, it.title, it.meta[0].square_medium, false)
@@ -147,7 +170,7 @@ class BatchSelectActivity : RinkActivity() {
                             illustNext = page.next_url
                         }
 
-                        1 -> {
+                        KIND_NOVEL -> {
                             val page = repo.getNextNovels(next)
                             novelItems.addAll(page.novels.map {
                                 WorkItem(it.id, it.title, it.image_urls.square_medium, true)
@@ -173,8 +196,8 @@ class BatchSelectActivity : RinkActivity() {
     }
 
     private fun currentItems(): MutableList<WorkItem> = when (tab) {
-        0 -> illustItems
-        1 -> novelItems
+        KIND_ILLUST -> illustItems
+        KIND_NOVEL -> novelItems
         else -> bookmarkItems
     }
 
@@ -195,7 +218,7 @@ class BatchSelectActivity : RinkActivity() {
             Toasty.warning(this, R.string.download_empty)
             return
         }
-        if (tab != 1) {
+        if (tab != KIND_NOVEL) {
             lifecycleScope.launch {
                 try {
                     val repo = RetrofitRepository.getInstance()
@@ -268,6 +291,9 @@ class BatchSelectActivity : RinkActivity() {
 
     companion object {
         private const val EXTRA_USER = "user_id"
+        private const val KIND_ILLUST = 0
+        private const val KIND_NOVEL = 1
+        private const val KIND_BOOKMARK = 2
 
         fun start(context: Context, userId: Int) {
             context.startActivity(

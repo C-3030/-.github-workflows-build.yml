@@ -36,7 +36,13 @@ object NovelExporter {
     }
 
     /** 导出目录:设置里的图片保存目录下的 Novel 子目录 */
-    fun outputDir(): File = File(PxEZApp.storepath, "Novel").apply { mkdirs() }
+    fun outputDir(): File = File(PxEZApp.storepath, "Novel").apply {
+        mkdirs()
+        // 老版本把封面写成 <文件名>_cover.jpg 放在这里,相册会当成照片;
+        // 放一个 .nomedia 让整个子目录不进媒体库(正文文件本来也不是媒体)
+        val nomedia = File(this, ".nomedia")
+        if (!nomedia.exists()) runCatching { nomedia.createNewFile() }
+    }
 
     suspend fun export(
         context: Context,
@@ -81,11 +87,11 @@ object NovelExporter {
         file
     }
 
-    /** 把封面存成 <导出文件名>_cover.jpg,失败不影响导出 */
+    /** 封面存进应用私有缓存(不进相册),失败不影响导出 */
     private fun saveCoverBeside(exported: File, novel: Novel) {
         val url = novel.image_urls.large.ifBlank { novel.image_urls.medium }
         val bytes = fetchBytes(url) ?: return
-        File(exported.parentFile, exported.nameWithoutExtension + "_cover.jpg").writeBytes(bytes)
+        com.perol.asdpl.pixivez.data.NovelCoverCache.save(exported, bytes)
     }
 
     /** 只下封面图(小说详情接口自带的封面,原图优先) */
@@ -96,7 +102,8 @@ object NovelExporter {
             append(novel.title.toLegal().ifBlank { "novel" })
             append("_").append(novel.id).append("_cover").append(ext)
         }
-        val file = File(outputDir(), name)
+        // 用户主动"下载封面":放到保存根目录,这样相册里看得到(导出目录已加 .nomedia)
+        val file = File(PxEZApp.storepath, name)
         val bytes = fetchBytes(url) ?: throw IllegalStateException("cover download failed")
         file.writeBytes(bytes)
         NovelDownloadStore.add(
