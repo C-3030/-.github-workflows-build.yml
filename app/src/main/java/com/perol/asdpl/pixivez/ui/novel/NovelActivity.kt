@@ -250,45 +250,89 @@ class NovelActivity : RinkActivity() {
             .setTitle(R.string.novel_download)
             .setItems(labels.toTypedArray()) { d, which ->
                 d.dismiss()
-                Toasty.info(this, R.string.novel_download_running)
-                lifecycleScope.launch {
-                    try {
-                        when {
-                            which == 0 -> {
-                                val f = NovelExporter.export(
-                                    this@NovelActivity, novel, chunks, NovelExporter.Format.TXT
-                                )
-                                Toasty.success(
-                                    this@NovelActivity,
-                                    getString(R.string.novel_download_done, f.absolutePath)
-                                )
-                            }
-                            hasImage && which == 1 -> {
-                                val f = NovelExporter.export(
-                                    this@NovelActivity, novel, chunks, NovelExporter.Format.EPUB
-                                )
-                                Toasty.success(
-                                    this@NovelActivity,
-                                    getString(R.string.novel_download_done, f.absolutePath)
-                                )
-                            }
-                            else -> {
-                                val f = NovelExporter.downloadCover(novel)
-                                Toasty.success(
-                                    this@NovelActivity,
-                                    getString(R.string.novel_download_done, f.absolutePath)
-                                )
-                            }
-                        }
-                    } catch (e: Exception) {
-                        CrashHandler.instance.e("novel", "export failed", e)
-                        Toasty.error(
-                            this@NovelActivity,
-                            getString(R.string.novel_download_failed, e.message ?: "")
-                        )
-                    }
+                when {
+                    which == 0 -> startExport(novel, chunks, NovelExporter.Format.TXT)
+                    hasImage && which == 1 -> startExport(novel, chunks, NovelExporter.Format.EPUB)
+                    else -> downloadNovelCover(novel)
                 }
             }.show()
+    }
+
+    /** 已经有同名文件时先问一句:不下载 / 覆盖 / 自动命名加 (1) */
+    private fun startExport(
+        novel: Novel,
+        chunks: List<NovelChunk>,
+        format: NovelExporter.Format
+    ) {
+        val existing = NovelExporter.existingFile(novel, format)
+        if (existing == null) {
+            runExport(novel, chunks, format, NovelExporter.ConflictMode.OVERWRITE)
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.novel_exists_title)
+            .setMessage(existing.name)
+            .setItems(
+                arrayOf(
+                    getString(R.string.novel_exists_skip),
+                    getString(R.string.novel_exists_overwrite),
+                    getString(R.string.novel_exists_rename)
+                )
+            ) { d, which ->
+                d.dismiss()
+                when (which) {
+                    0 -> Unit
+                    1 -> runExport(novel, chunks, format, NovelExporter.ConflictMode.OVERWRITE)
+                    else -> runExport(novel, chunks, format, NovelExporter.ConflictMode.RENAME)
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun runExport(
+        novel: Novel,
+        chunks: List<NovelChunk>,
+        format: NovelExporter.Format,
+        conflict: NovelExporter.ConflictMode
+    ) {
+        Toasty.info(this, R.string.novel_download_running)
+        lifecycleScope.launch {
+            try {
+                val f = NovelExporter.export(
+                    this@NovelActivity, novel, chunks, format, conflict
+                )
+                Toasty.success(
+                    this@NovelActivity,
+                    getString(R.string.novel_download_done, f.absolutePath)
+                )
+            } catch (e: Exception) {
+                CrashHandler.instance.e("novel", "export failed", e)
+                Toasty.error(
+                    this@NovelActivity,
+                    getString(R.string.novel_download_failed, e.message ?: "")
+                )
+            }
+        }
+    }
+
+    private fun downloadNovelCover(novel: Novel) {
+        Toasty.info(this, R.string.novel_download_running)
+        lifecycleScope.launch {
+            try {
+                val f = NovelExporter.downloadCover(novel)
+                Toasty.success(
+                    this@NovelActivity,
+                    getString(R.string.novel_download_done, f.absolutePath)
+                )
+            } catch (e: Exception) {
+                CrashHandler.instance.e("novel", "export failed", e)
+                Toasty.error(
+                    this@NovelActivity,
+                    getString(R.string.novel_download_failed, e.message ?: "")
+                )
+            }
+        }
     }
 
     // 记入"浏览历史"(与插画同表,isNovel 区分);同一篇累加次数

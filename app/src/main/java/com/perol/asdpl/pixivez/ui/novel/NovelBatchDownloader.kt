@@ -52,7 +52,11 @@ object NovelBatchDownloader {
                             web.images?.get(iid)?.urls?.let { it.mw480 ?: it.original }
                         },
                     )
-                    NovelExporter.export(context, novel, chunks, NovelExporter.Format.TXT)
+                    // 批量导出时已经有同名文件就跳过,不弹窗
+                    NovelExporter.export(
+                        context, novel, chunks, NovelExporter.Format.TXT,
+                        NovelExporter.ConflictMode.SKIP
+                    )
                     done++
                 }
             } catch (e: Exception) {

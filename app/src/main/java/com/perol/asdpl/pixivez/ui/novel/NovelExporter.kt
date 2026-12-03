@@ -28,6 +28,49 @@ object NovelExporter {
         EPUB("epub")
     }
 
+    /** 目标文件已存在时怎么处理 */
+    enum class ConflictMode { SKIP, OVERWRITE, RENAME }
+
+    /** 完整文件名:标题不再按字数截断,先用原样,写不进去再回落短名 */
+    fun baseName(novel: Novel): String = buildString {
+        append(novel.title.toLegal().ifBlank { "novel" })
+        novel.series?.title?.toLegal()?.takeIf { it.isNotBlank() }
+            ?.let { append("_").append(it) }
+        append("_").append(novel.id)
+    }
+
+    /** 名字太长(或含非法字符)导致写失败时的退路:前 10 个字 + ...... + 后 10 个字 */
+    fun shortName(novel: Novel): String {
+        val full = baseName(novel)
+        return if (full.length <= 24) full else full.take(10) + "......" + full.takeLast(10)
+    }
+
+    fun targetFile(novel: Novel, format: Format): File =
+        File(outputDir(), baseName(novel) + "." + format.ext)
+
+    /** 已经导出过的话返回那个文件(完整名/短名都算) */
+    fun existingFile(novel: Novel, format: Format): File? {
+        val dir = outputDir()
+        return listOf(baseName(novel), shortName(novel))
+            .distinct()
+            .map { File(dir, it + "." + format.ext) }
+            .firstOrNull { it.exists() }
+    }
+
+    /** 自动命名:name.txt → name (1).txt → name (2).txt ... */
+    fun uniqueFile(file: File): File {
+        if (!file.exists()) return file
+        val base = file.nameWithoutExtension
+        val ext = file.extension
+        var i = 1
+        while (true) {
+            val suffix = if (ext.isEmpty()) "" else "." + ext
+            val candidate = File(file.parentFile, base + " (" + i + ")" + suffix)
+            if (!candidate.exists()) return candidate
+            i++
+        }
+    }
+
     private val client by lazy {
         OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -48,43 +91,49 @@ object NovelExporter {
         context: Context,
         novel: Novel,
         chunks: List<NovelChunk>,
-        format: Format
+        format: Format,
+        conflict: ConflictMode = ConflictMode.OVERWRITE
     ): File = withContext(Dispatchers.IO) {
-        // 文件名太长会写失败:标题只保留前 10 个字,其余用 ... 代替
-        val shortTitle = novel.title
-            .let { if (it.length > 10) it.take(10) + "..." else it }
-            .toLegal()
-            .ifBlank { "novel" }
-        val name = buildString {
-            append(shortTitle)
-            novel.series?.title?.let {
-                append("_").append(if (it.length > 10) it.take(10) + "..." else it.toLegal())
-            }
-            append("_").append(novel.id)
-        }
         val dir = outputDir()
-        val file = File(dir, "$name.${format.ext}")
-        when (format) {
-            Format.TXT -> writeTxt(file, novel, chunks)
-            Format.EPUB -> writeEpub(file, novel, chunks)
+        // 先用完整标题;只有真的写失败了(名字过长/非法)才换"前10......后10"
+        val candidates = listOf(baseName(novel), shortName(novel)).distinct()
+        var lastError: Exception? = null
+        for (candidate in candidates) {
+            var file = File(dir, candidate + "." + format.ext)
+            if (file.exists()) {
+                when (conflict) {
+                    ConflictMode.SKIP -> return@withContext file
+                    ConflictMode.RENAME -> file = uniqueFile(file)
+                    ConflictMode.OVERWRITE -> Unit
+                }
+            }
+            try {
+                when (format) {
+                    Format.TXT -> writeTxt(file, novel, chunks)
+                    Format.EPUB -> writeEpub(file, novel, chunks)
+                }
+                // 顺手把封面写进缓存:下载页显示封面时不必再走网络
+                runCatching { saveCoverBeside(file, novel) }
+                // 记一笔,下载进度页据此把小说也列出来
+                NovelDownloadStore.add(
+                    NovelDownload(
+                        id = novel.id,
+                        title = novel.title,
+                        author = novel.user.name,
+                        format = format.name,
+                        path = file.absolutePath,
+                        thumb = novel.image_urls.medium,
+                        size = file.length(),
+                        time = System.currentTimeMillis()
+                    )
+                )
+                return@withContext file
+            } catch (e: Exception) {
+                lastError = e
+                runCatching { if (file.exists() && file.length() == 0L) file.delete() }
+            }
         }
-        // 顺手把封面落盘:下载页显示封面时不必再走网络
-        runCatching { saveCoverBeside(file, novel) }
-
-        // 记一笔,下载进度页据此把小说也列出来
-        NovelDownloadStore.add(
-            NovelDownload(
-                id = novel.id,
-                title = novel.title,
-                author = novel.user.name,
-                format = format.name,
-                path = file.absolutePath,
-                thumb = novel.image_urls.medium,
-                size = file.length(),
-                time = System.currentTimeMillis()
-            )
-        )
-        file
+        throw lastError ?: IllegalStateException("export failed")
     }
 
     /** 封面存进应用私有缓存(不进相册),失败不影响导出 */
