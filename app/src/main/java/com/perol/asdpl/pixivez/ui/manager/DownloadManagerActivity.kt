@@ -77,16 +77,6 @@ class DownloadManagerActivity : RinkActivity() {
         }
 
     }
-    override fun onResume() {
-        super.onResume()
-        jobHandler.postDelayed(jobPoller, 800)
-    }
-
-    override fun onPause() {
-        jobHandler.removeCallbacks(jobPoller)
-        super.onPause()
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         binding = ActivityDownloadManagerBinding.inflate(layoutInflater)
@@ -603,6 +593,12 @@ class DownloadManagerActivity : RinkActivity() {
     override fun onResume() {
         super.onResume()
         render()
+        jobHandler.postDelayed(jobPoller, 800)
+    }
+
+    override fun onPause() {
+        jobHandler.removeCallbacks(jobPoller)
+        super.onPause()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
